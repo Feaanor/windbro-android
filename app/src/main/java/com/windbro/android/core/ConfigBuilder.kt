@@ -130,6 +130,7 @@ object ConfigBuilder {
                 put("rules", routeRules)
                 put("final", PROXY_TAG)
                 put("auto_detect_interface", true)
+                put("find_process", true)
                 put("default_domain_resolver", "dns-remote")
             })
         }
