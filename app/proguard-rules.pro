@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keep class com.windbro.android.core.** { *; }
+-dontwarn java.lang.invoke.**
