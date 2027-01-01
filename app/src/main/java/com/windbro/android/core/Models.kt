@@ -6,6 +6,15 @@ data class Captcha(
     val sliderBase64: String
 )
 
+data class ManualProxyConfig(
+    val host: String,
+    val port: Int = 443,
+    val username: String = "",
+    val password: String = ""
+) {
+    val label: String get() = "$host:$port"
+}
+
 data class AuthToken(
     val token: String?,
     val captcha: Captcha?

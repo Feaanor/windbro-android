@@ -67,8 +67,44 @@ class AccountStore(context: Context) {
         set(value) = prefs.edit().putInt(KEY_LAST_DC, value).apply()
 
     var lastDomain: String?
-        get() = prefs.getString(KEY_LAST_DOMAIN, null)
-        set(value) = prefs.edit().putString(KEY_LAST_DOMAIN, value).apply()
+        get() = cachedDomain
+        set(value) {
+            cachedDomain = value
+        }
+
+    /** Last API domain that answered successfully. */
+    var cachedDomain: String?
+        get() = prefs.getString(KEY_LAST_DOMAIN, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_LAST_DOMAIN, value?.trim()?.ifBlank { null }).apply()
+
+    /** Optional manual HTTPS proxy (works without any Windscribe API call). */
+    var manualProxy: ManualProxyConfig?
+        get() {
+            val host = prefs.getString(KEY_MANUAL_HOST, null)?.trim().orEmpty()
+            if (host.isBlank()) return null
+            val port = prefs.getInt(KEY_MANUAL_PORT, 443).let { if (it in 1..65535) it else 443 }
+            return ManualProxyConfig(
+                host = host,
+                port = port,
+                username = prefs.getString(KEY_MANUAL_USER, "").orEmpty(),
+                password = prefs.getString(KEY_MANUAL_PASS, "").orEmpty()
+            )
+        }
+        set(value) {
+            prefs.edit().apply {
+                if (value == null || value.host.isBlank()) {
+                    remove(KEY_MANUAL_HOST)
+                    remove(KEY_MANUAL_PORT)
+                    remove(KEY_MANUAL_USER)
+                    remove(KEY_MANUAL_PASS)
+                } else {
+                    putString(KEY_MANUAL_HOST, value.host.trim())
+                    putInt(KEY_MANUAL_PORT, value.port)
+                    putString(KEY_MANUAL_USER, value.username)
+                    putString(KEY_MANUAL_PASS, value.password)
+                }
+            }.apply()
+        }
 
     companion object {
         private const val KEY_ACCOUNTS = "accounts"
@@ -76,5 +112,9 @@ class AccountStore(context: Context) {
         private const val KEY_TLS_MODE = "tls_mode"
         private const val KEY_LAST_DC = "last_dc_id"
         private const val KEY_LAST_DOMAIN = "last_domain"
+        private const val KEY_MANUAL_HOST = "manual_proxy_host"
+        private const val KEY_MANUAL_PORT = "manual_proxy_port"
+        private const val KEY_MANUAL_USER = "manual_proxy_user"
+        private const val KEY_MANUAL_PASS = "manual_proxy_pass"
     }
 }

@@ -67,22 +67,39 @@ object NetFix {
             lookup(hn)?.let { ip -> ResolvedHost(hostname = hn, address = ip) }
         }
 
+    private val DOH_TXT_SERVERS = listOf(
+        "https://1.1.1.1/dns-query",
+        "https://8.8.8.8/resolve"
+    )
+
+    /**
+     * TXT lookup over DoH. Tries Cloudflare (1.1.1.1) first, then Google (8.8.8.8).
+     * Used to discover Windscribe's dynamic API host when the static domains fail.
+     */
     suspend fun lookupTxt(record: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val url = URL("https://1.1.1.1/dns-query?name=$record&type=TXT")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5000
-                readTimeout = 5000
-                setRequestProperty("Accept", "application/dns-json")
+        for (server in DOH_TXT_SERVERS) {
+            try {
+                val url = URL("$server?name=$record&type=TXT")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("Accept", "application/dns-json")
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val answers = JSONObject(body).optJSONArray("Answer") ?: continue
+                for (i in 0 until answers.length()) {
+                    val ans = answers.optJSONObject(i) ?: continue
+                    if (ans.optInt("type") == 16) { // TXT
+                        val data = ans.optString("data").replace("\"", "").trim()
+                        if (data.isNotBlank()) return@withContext data
+                    }
+                }
+            } catch (_: Exception) {
+                // try the next DoH server
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            val answers = JSONObject(body).optJSONArray("Answer") ?: return@withContext null
-            if (answers.length() == 0) return@withContext null
-            answers.getJSONObject(0).optString("data").trim().trim('"').ifBlank { null }
-        } catch (_: Exception) {
-            null
         }
+        null
     }
 
     private fun queryDoh(server: String, host: String): String? {
